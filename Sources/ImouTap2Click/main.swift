@@ -6,12 +6,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let leftItem = NSMenuItem(title: "Tap left mouse to click", action: #selector(toggleLeft), keyEquivalent: "")
     private let rightItem = NSMenuItem(title: "Tap right mouse to context menu", action: #selector(toggleRight), keyEquivalent: "")
     private let doubleTapItem = NSMenuItem(title: "Double tap to double click", action: #selector(toggleDoubleTap), keyEquivalent: "")
-    private var leftEnabled = false { didSet { updateChecks() } }
-    private var rightEnabled = false { didSet { updateChecks() } }
+    private var leftEnabled = true { didSet { updateChecks() } }
+    private var rightEnabled = true { didSet { updateChecks() } }
     private var doubleTapEnabled = true { didSet { updateChecks() } }
-    private var eventTap: CFMachPort?
     private var lastLeftTapTime: TimeInterval = 0
-    private let hidMonitor = HIDMonitor()
     private let multitouchMonitor = MultitouchMonitor()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -34,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(quit)
         statusItem.menu = menu
         updateChecks()
-        hidMonitor.start()
+        _ = requestAccessibilityIfNeeded()
         multitouchMonitor.start { [weak self] isLeft in
             DispatchQueue.main.async { self?.handleSurfaceTap(isLeft: isLeft) }
         }
@@ -63,11 +61,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleLeft() {
         guard requestAccessibilityIfNeeded() else { return }
-        leftEnabled.toggle(); updateEventTap()
+        leftEnabled.toggle()
     }
     @objc private func toggleRight() {
         guard requestAccessibilityIfNeeded() else { return }
-        rightEnabled.toggle(); updateEventTap()
+        rightEnabled.toggle()
     }
     @objc private func toggleDoubleTap() { doubleTapEnabled.toggle() }
 
@@ -79,23 +77,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSWorkspace.shared.open(url)
         }
         return false
-    }
-
-    private func updateEventTap() {
-        if let eventTap { CGEvent.tapEnable(tap: eventTap, enable: false) }
-        guard leftEnabled || rightEnabled else { eventTap = nil; return }
-        let mask = CGEventMask(1 << CGEventType.otherMouseDown.rawValue)
-        eventTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, refcon in
-            guard type == .otherMouseDown, let refcon else { return Unmanaged.passUnretained(event) }
-            let app = Unmanaged<AppDelegate>.fromOpaque(refcon).takeUnretainedValue()
-            let button = event.getIntegerValueField(.mouseEventButtonNumber)
-            guard (button == 0 && app.leftEnabled) || (button != 0 && app.rightEnabled) else { return Unmanaged.passUnretained(event) }
-            let mouseButton: CGMouseButton = button == 0 ? .left : .right
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: event.location, mouseButton: mouseButton)?.post(tap: .cghidEventTap)
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: event.location, mouseButton: mouseButton)?.post(tap: .cghidEventTap)
-            return nil
-        }, userInfo: Unmanaged.passUnretained(self).toOpaque())
-        if let eventTap, let source = CFMachPortCreateRunLoopSource(nil, eventTap, 0) { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
     }
 
     private func handleSurfaceTap(isLeft: Bool) {

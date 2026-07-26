@@ -4,37 +4,118 @@ import MultitouchSupport
 @_silgen_name("MTDeviceCreateList")
 private func MTDeviceCreateList() -> Unmanaged<CFMutableArray>?
 
-private var touchStarts: [Int32: (time: Double, x: Float, y: Float)] = [:]
-private var detectedTap: ((Bool) -> Void)?
+struct TouchKey: Hashable {
+    let device: ObjectIdentifier
+    let contact: Int32
+}
 
-private let touchCallback: MTFrameCallbackFunction = { _, touches, count, timestamp, frame in
-    guard count > 0, let touches else { return }
-    let values = (0..<Int(count)).map { i in
-        let t = touches[i]
-        if t.stage.rawValue == 3 {
-            touchStarts[t.identifier] = (timestamp, t.normalizedVector.position.x, t.normalizedVector.position.y)
-        } else if t.stage.rawValue == 7, let start = touchStarts.removeValue(forKey: t.identifier) {
-            let dx = t.normalizedVector.position.x - start.x
-            let dy = t.normalizedVector.position.y - start.y
-            let distance = sqrt(dx * dx + dy * dy)
-            if timestamp - start.time < 0.35 && distance < 0.08 {
-                detectedTap?(start.x < 0.5)
+struct TapRecognizer {
+    private var starts: [TouchKey: (time: Double, x: Float, y: Float)] = [:]
+
+    mutating func process(
+        key: TouchKey,
+        stage: Int,
+        timestamp: Double,
+        x: Float,
+        y: Float
+    ) -> Bool? {
+        switch stage {
+        case 3: // kMTPathStageMakeTouch
+            starts[key] = (timestamp, x, y)
+            return nil
+        case 5: // kMTPathStageBreakTouch
+            return finish(key: key, timestamp: timestamp, x: x, y: y)
+        case 7: // kMTPathStageOutOfRange; fallback for sequences without BreakTouch
+            return finish(key: key, timestamp: timestamp, x: x, y: y)
+        default:
+            return nil
+        }
+    }
+
+    mutating func reset() {
+        starts.removeAll(keepingCapacity: true)
+    }
+
+    private mutating func finish(
+        key: TouchKey,
+        timestamp: Double,
+        x: Float,
+        y: Float
+    ) -> Bool? {
+        guard let start = starts.removeValue(forKey: key) else { return nil }
+        let duration = timestamp - start.time
+        let dx = x - start.x
+        let dy = y - start.y
+        let distance = sqrt(dx * dx + dy * dy)
+        guard duration >= 0, duration < 0.35, distance < 0.08 else { return nil }
+        return start.x < 0.5
+    }
+}
+
+private final class MultitouchCallbackState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recognizer = TapRecognizer()
+    private var handler: ((Bool) -> Void)?
+
+    func setHandler(_ handler: ((Bool) -> Void)?) {
+        lock.lock()
+        self.handler = handler
+        recognizer.reset()
+        lock.unlock()
+    }
+
+    func process(device: MTDevice, touches: UnsafeMutablePointer<MTTouch>, count: Int, timestamp: Double) {
+        var taps: [Bool] = []
+
+        lock.lock()
+        for index in 0..<count {
+            let touch = touches[index]
+            let key = TouchKey(device: ObjectIdentifier(device), contact: touch.identifier)
+            if let isLeft = recognizer.process(
+                key: key,
+                stage: Int(touch.stage.rawValue),
+                timestamp: timestamp,
+                x: touch.normalizedVector.position.x,
+                y: touch.normalizedVector.position.y
+            ) {
+                taps.append(isLeft)
             }
         }
-        return "id=\(t.identifier) stage=\(t.stage.rawValue) x=\(t.normalizedVector.position.x) y=\(t.normalizedVector.position.y)"
-    }.joined(separator: " | ")
-    let line = "[\(Date())] frame=\(frame) touches=\(count) \(values)\n"
-    let url = URL(fileURLWithPath: "/tmp/imouse-touch.log")
-    if let data = line.data(using: .utf8), let handle = try? FileHandle(forWritingTo: url) {
-        handle.seekToEndOfFile(); handle.write(data); try? handle.close()
-    } else { try? line.write(to: url, atomically: true, encoding: .utf8) }
+        let handler = self.handler
+        lock.unlock()
+
+        guard let handler else { return }
+        for isLeft in taps { handler(isLeft) }
+    }
+}
+
+private let callbackState = MultitouchCallbackState()
+
+private let touchCallback: MTFrameCallbackFunction = { device, touches, count, timestamp, _ in
+    guard count > 0, let touches else { return }
+    callbackState.process(device: device, touches: touches, count: Int(count), timestamp: timestamp)
 }
 
 final class MultitouchMonitor {
     private var devices: [MTDevice] = []
+
     func start(onTap: @escaping (Bool) -> Void) {
-        detectedTap = onTap
-        devices = MTDeviceCreateList()?.takeUnretainedValue() as? [MTDevice] ?? []
+        stop()
+        callbackState.setHandler(onTap)
+        devices = MTDeviceCreateList()?.takeRetainedValue() as? [MTDevice] ?? []
         for device in devices { device.register(contactFrameCallback: touchCallback); device.start(runMode: 0) }
+    }
+
+    func stop() {
+        for device in devices {
+            device.unregister(contactFrameCallback: touchCallback)
+            device.stop()
+        }
+        devices.removeAll()
+        callbackState.setHandler(nil)
+    }
+
+    deinit {
+        stop()
     }
 }

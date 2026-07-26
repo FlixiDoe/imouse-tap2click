@@ -28,7 +28,7 @@ The app runs only in the menu bar and does not show a Dock icon.
 ./build_app.sh
 ```
 
-This creates `Imouse Clicker.app` in the repository root. Move it to `/Applications`, open it, then enable it under:
+This creates `.build/app/Imouse Clicker.app`. Move it to `/Applications`, open it, then enable it under:
 
 `System Settings → Privacy & Security → Accessibility`
 
@@ -43,6 +43,10 @@ See [RESEARCH.md](RESEARCH.md) for implementation details and captured findings.
 - `MultitouchSupport.framework` is undocumented and may change in future macOS releases.
 - Apps using private frameworks are not eligible for distribution through the Mac App Store.
 - The current gesture thresholds are tuned for an Apple Magic Mouse with vendor ID `0x004C` and product ID `0x0269`.
+
+## Credits
+
+Launcher icon by [Icons8](https://icons8.com/icon/48130/mouse).
 
 ## License
 
