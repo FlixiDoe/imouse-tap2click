@@ -5,6 +5,19 @@ Tap the left half for a primary click and the right half for the context menu.
 The two checked menu entries are read-only. Double-tap remains adjustable
 during the current session and starts enabled.
 
+## Hold and drag in 1.0.3
+
+Rest one finger on either half for 0.45 seconds to hold that button down.
+Move the mouse with the finger still touching it, then lift to release.
+For example, hold on the left half over a window title bar to drag the window.
+A resting finger can trigger a press even when you do not intend to drag.
+While held, pointer movement from other devices can also drag.
+
+For a regular click, lift within 0.35 seconds. Sliding your finger to scroll
+before the hold starts cancels the gesture. A second finger cancels the
+gesture until all fingers lift. Sleep, normal quit and detected disconnects
+also release a held button.
+
 ## Build and install on Apple silicon
 
 Install the Xcode Command Line Tools, then run these commands from the fork root.
@@ -23,7 +36,7 @@ and uses an ad hoc signature by default. Rebuilding can require fresh approval.
 
 For automatic startup, select this copy under General → Login Items & Extensions.
 Quit and reopen it to check both marks, then test each half on the desktop.
-Version 1.0.2 checks the Magic Mouse connection every two seconds and registers
+The app checks the Magic Mouse connection every two seconds and registers
 for touch events again when the device returns. This build targets the Bluetooth
 Magic Mouse 2 with product ID `0x0269`. It ignores the MacBook trackpad.
 
