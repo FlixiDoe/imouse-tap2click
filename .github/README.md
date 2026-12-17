@@ -1,0 +1,38 @@
+# Imouse Clicker · Always On
+
+Both halves of the Magic Mouse start enabled at every launch, including login.
+Tap the left half for a primary click and the right half for the context menu.
+The two checked menu entries are read-only. Double-tap remains adjustable
+during the current session and starts enabled.
+
+## Build and install on Apple silicon
+
+Install the Xcode Command Line Tools, then run these commands from the fork root.
+
+```sh
+./build-always-on.sh
+open dist
+```
+
+Quit any running copy of Imouse Clicker. Keep the original app as a backup
+and move the app from dist into Applications. Launch it and grant Accessibility
+and Input Monitoring in System Settings → Privacy & Security. On newer macOS
+versions the first permission may appear under System & App Protection Override.
+Restart the app after granting access. The local build has its own bundle ID
+and uses an ad hoc signature by default. Rebuilding can require fresh approval.
+
+For automatic startup, select this copy under General → Login Items & Extensions.
+Quit and reopen it to check both marks, then test each half on the desktop.
+If you reconnect the mouse and taps stop, reopen the app with the mouse connected.
+
+## How this fork works
+
+The build script applies the startup changes in a temporary copy and uses
+SwiftPM to locate the executable. The regular upstream build command still
+builds the original behavior. The upstream monitors use private multitouch
+APIs and write diagnostic data to /tmp/imouse-touch.log and /tmp/imouse-hid.log.
+
+See the [original documentation](../README.md) and
+[upstream project](https://github.com/duongvanba/imouse-tap2click).
+The upstream author reserves all rights. This fork provides local build
+instructions and a build script. No modified binary is distributed here.
