@@ -23,14 +23,21 @@ and uses an ad hoc signature by default. Rebuilding can require fresh approval.
 
 For automatic startup, select this copy under General → Login Items & Extensions.
 Quit and reopen it to check both marks, then test each half on the desktop.
-If you reconnect the mouse and taps stop, reopen the app with the mouse connected.
+Version 1.0.2 checks the Magic Mouse connection every two seconds and registers
+for touch events again when the device returns. This build targets the Bluetooth
+Magic Mouse 2 with product ID `0x0269`. It ignores the MacBook trackpad.
+
+If macOS rejects clicks after an update, remove the old Always On entry in
+System Settings → Privacy & Security → System & App Protection Override,
+then add the updated app from Applications. Check Input Monitoring as well.
 
 ## How this fork works
 
 The build script applies the startup changes in a temporary copy and uses
 SwiftPM to locate the executable. The regular upstream build command still
-builds the original behavior. The upstream monitors use private multitouch
-APIs and write diagnostic data to /tmp/imouse-touch.log and /tmp/imouse-hid.log.
+builds the original behavior. The Always On variant uses MouseConnection.swift
+to monitor the mouse through private multitouch APIs. It keeps touch data in
+memory and skips the upstream diagnostic file logging.
 
 See the [original documentation](../README.md) and
 [upstream project](https://github.com/duongvanba/imouse-tap2click).

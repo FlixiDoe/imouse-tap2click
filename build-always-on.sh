@@ -6,10 +6,19 @@ mkdir -p .build
 stage=$(mktemp -d "$PWD/.build/always-on.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 cp -R Package.swift Sources build_app.sh "$stage/"
+cp MouseConnection.swift "$stage/Sources/ImouTap2Click/MultitouchMonitor.swift"
 cd "$stage"
+cat >> Sources/MultitouchSupport/MultitouchSupport.h <<'HEADER'
+
+#include <IOKit/IOKitLib.h>
+CFArrayRef MTDeviceCreateList(void) CF_RETURNS_RETAINED;
+io_service_t MTDeviceGetService(MTDeviceRef device);
+HEADER
 sourceFile=Sources/ImouTap2Click/main.swift
 # Make the checked menu entries read-only. Keep double-click configurable.
 sed -i '' -E '
+  /private let hidMonitor = HIDMonitor\(\)/d
+  /hidMonitor\.start\(\)/d
   s/private var (leftEnabled|rightEnabled) = false .*/private let \1 = true/
   s/action: #selector\(toggle(Left|Right)\)/action: nil/
   /^(        )(leftItem|rightItem)\.target = self$/d
@@ -27,7 +36,7 @@ done
 grep -Fq 'if requestAccessibilityIfNeeded() { updateEventTap() }' "$sourceFile"
 # A separate identity keeps local permissions distinct from the signed release.
 sed -i '' -e 's/com.imou.imouse-clicker/io.github.flixidoe.imouse-always-on/' \
-          -e 's/<string>1.0.0<\/string>/<string>1.0.1<\/string>/' \
+          -e 's/<string>1.0.0<\/string>/<string>1.0.2<\/string>/' \
           -e 's|.build/arm64-apple-macosx/release/ImouTap2Click|"$(swift build -c release --show-bin-path)/ImouTap2Click"|' build_app.sh
 zsh build_app.sh
 codesign --verify --strict "Imouse Clicker.app"
